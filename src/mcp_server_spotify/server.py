@@ -8,6 +8,7 @@ the model, the precise placement comes from the Spotify Web API.
 
 Local patch (2026-10-24): a twelfth, read-only tool, export_liked_tracks, writes
 the Liked Songs library to a CSV backup.
+Local patch (2026-11-28): save_to_liked adds tracks to Liked Songs (add only).
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from .normalize import (
 mcp = MCPServer("spotify")
 
 _TRACK_BATCH = 100  # Spotify caps add/remove at 100 items per request.
+_LIBRARY_BATCH = 40  # /me/library caps URIs per request.
 
 
 @mcp.tool()
@@ -358,6 +360,35 @@ def export_liked_tracks() -> dict:
         writer.writeheader()
         writer.writerows(rows)
     return {"path": str(path), "total": len(rows), "skipped": skipped}
+
+
+@mcp.tool()
+def save_to_liked(uris: list[str]) -> dict:
+    """Add tracks to the user's Liked Songs. Add-only; never removes.
+
+    ``uris`` may be track URIs, URLs, or bare IDs. Tracks already liked (same
+    URI) and duplicates within ``uris`` are skipped, so their added date is kept.
+    Returns {added, skipped, unconfirmed}; ``unconfirmed`` lists URIs that the
+    post-write check did not find in the library.
+    """
+    client = auth.get_client()
+    wanted = list(dict.fromkeys(to_uri(u, "track") for u in uris))
+
+    def liked(items: list[str]) -> list[bool]:
+        flags: list[bool] = []
+        for chunk in batched(items, _LIBRARY_BATCH):
+            flags.extend(client.current_user_saved_tracks_contains(chunk))
+        return flags
+
+    new = [u for u, f in zip(wanted, liked(wanted), strict=True) if not f]
+    for chunk in batched(new, _LIBRARY_BATCH):
+        client.current_user_saved_tracks_add(chunk)
+    unconfirmed = [u for u, f in zip(new, liked(new), strict=True) if not f]
+    return {
+        "added": len(new) - len(unconfirmed),
+        "skipped": len(uris) - len(new),
+        "unconfirmed": unconfirmed,
+    }
 
 
 def main() -> None:

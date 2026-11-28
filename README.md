@@ -82,8 +82,9 @@ Add to your Claude Desktop / Claude Code MCP config:
 ## Security posture
 
 - **Minimal scopes:** `playlist-read-private`, `playlist-modify-private`,
-  `playlist-modify-public`. No playback, no library, no profile access — that is the
-  entire trust surface.
+  `playlist-modify-public`, `user-library-read`, `user-library-modify` (Liked
+  Songs export and add-only `save_to_liked`). No playback, no profile access — that
+  is the entire trust surface.
 - **Two dependencies only** (`mcp`, `spotipy`); pin them via the committed `uv.lock`
   and review diffs on update rather than auto-bumping.
 - Credentials live in a gitignored `.env` / Claude config; the token cache is gitignored.
