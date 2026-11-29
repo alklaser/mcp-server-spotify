@@ -9,6 +9,7 @@ the model, the precise placement comes from the Spotify Web API.
 Local patch (2026-10-24): a twelfth, read-only tool, export_liked_tracks, writes
 the Liked Songs library to a CSV backup.
 Local patch (2026-11-28): save_to_liked adds tracks to Liked Songs (add only).
+Local patch (2026-11-28): top_items and recently_played, read-only listening stats.
 """
 
 from __future__ import annotations
@@ -389,6 +390,51 @@ def save_to_liked(uris: list[str]) -> dict:
         "skipped": len(uris) - len(new),
         "unconfirmed": unconfirmed,
     }
+
+
+@mcp.tool()
+def top_items(kind: str = "artists", time_range: str = "short_term", limit: int = 50) -> dict:
+    """The user's top artists or tracks, ranked by Spotify. Read-only.
+
+    ``kind`` is "artists" or "tracks". ``time_range`` is "short_term" (about 4
+    weeks), "medium_term" (about 6 months) or "long_term". ``limit`` is 1-50.
+    Spotify returns rank order only, with no play counts.
+    """
+    if kind not in ("artists", "tracks"):
+        raise ValueError('kind must be "artists" or "tracks"')
+    if time_range not in ("short_term", "medium_term", "long_term"):
+        raise ValueError('time_range must be "short_term", "medium_term" or "long_term"')
+    client = auth.get_client()
+    fetch = client.current_user_top_artists if kind == "artists" else client.current_user_top_tracks
+    page = fetch(limit=max(1, min(limit, 50)), time_range=time_range)
+    items: list[dict] = []
+    for raw in page.get("items", []):
+        if kind == "artists":
+            entry = {"name": raw.get("name"), "uri": raw.get("uri")}
+        else:
+            entry = compact_track(raw)
+        if entry:
+            items.append({"rank": len(items) + 1, **entry})
+    return {"kind": kind, "time_range": time_range, "items": items}
+
+
+@mcp.tool()
+def recently_played(limit: int = 50) -> list[dict]:
+    """The user's most recently played tracks (Spotify keeps at most 50). Read-only.
+
+    Returns {played_at, name, artist, album, year, uri, duration_ms}, newest first.
+    ``duration_ms`` is the track length, not the time actually listened.
+    """
+    page = auth.get_client().current_user_recently_played(limit=max(1, min(limit, 50)))
+    out: list[dict] = []
+    for item in page.get("items", []):
+        compact = compact_track(item)
+        if compact is None:
+            continue
+        compact["played_at"] = item.get("played_at")
+        compact["duration_ms"] = (item.get("track") or {}).get("duration_ms")
+        out.append(compact)
+    return out
 
 
 def main() -> None:

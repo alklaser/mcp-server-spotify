@@ -8,7 +8,8 @@ which spotipy reads automatically. The refresh token is cached to
 Scopes are deliberately minimal: playlist read + modify, plus access to the
 Liked Songs library: read (local patch, 2026-10-24, for export_liked_tracks) and
 write (local patch, 2026-11-28, for save_to_liked, which only adds).
-No playback, no profile data.
+Listening stats, read-only (local patch, 2026-11-28): top artists/tracks and
+recently played. No playback control, no profile data.
 """
 
 from __future__ import annotations
@@ -23,7 +24,8 @@ from spotipy.oauth2 import SpotifyOAuth
 
 SCOPES = (
     "playlist-read-private playlist-modify-private playlist-modify-public "
-    "user-library-read user-library-modify"
+    "user-library-read user-library-modify "
+    "user-top-read user-read-recently-played"
 )
 
 _CACHE_DIR = Path.home() / ".spotify-mcp"
